@@ -54,9 +54,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     } else {
       _filteredStudents = _students
           .where((student) =>
-              student.fullName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              student.email.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              student.studentId.toLowerCase().contains(_searchQuery.toLowerCase()))
+              student.fullName
+                  .toLowerCase()
+                  .contains(_searchQuery.toLowerCase()) ||
+              student.email
+                  .toLowerCase()
+                  .contains(_searchQuery.toLowerCase()) ||
+              student.studentId
+                  .toLowerCase()
+                  .contains(_searchQuery.toLowerCase()))
           .toList();
     }
   }
@@ -64,8 +70,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Future<void> _markAttendance(Student student) async {
     setState(() => _isLoading = true);
     try {
-      final bool canAuthenticateWithBiometrics = await _localAuth.canCheckBiometrics;
-      final bool canAuthenticate = canAuthenticateWithBiometrics || await _localAuth.isDeviceSupported();
+      final bool canAuthenticateWithBiometrics =
+          await _localAuth.canCheckBiometrics;
+      final bool canAuthenticate =
+          canAuthenticateWithBiometrics || await _localAuth.isDeviceSupported();
 
       if (!canAuthenticate) {
         throw Exception('Device does not support biometric authentication');
@@ -82,17 +90,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       if (didAuthenticate) {
         try {
           // First, get the stored fingerprint data for this student
-          final fingerprintResponse = await ApiService.getStudentFingerprint(student.studentId);
-          
-          if (fingerprintResponse == null || 
-              !fingerprintResponse.containsKey('fingerprints') || 
+          final fingerprintResponse =
+              await ApiService.getStudentFingerprint(student.studentId);
+
+          if (fingerprintResponse == null ||
+              !fingerprintResponse.containsKey('fingerprints') ||
               (fingerprintResponse['fingerprints'] as List).isEmpty) {
-            throw Exception('No fingerprint data found. Please register your fingerprint first.');
+            throw Exception(
+                'No fingerprint data found. Please register your fingerprint first.');
           }
 
           // Get the fingerprint data from the first fingerprint
           final fingerprints = fingerprintResponse['fingerprints'] as List;
-          final fingerprintData = fingerprints.first['fingerprint_data'] as String;
+          final fingerprintData =
+              fingerprints.first['fingerprint_data'] as String;
 
           // Record attendance with the stored fingerprint data
           final response = await ApiService.recordAttendance(
@@ -103,7 +114,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           if (mounted) {
             // Parse the response times
             final timeIn = DateTime.parse(response['attendance']['time_in']);
-            final startTime = DateTime.parse(response['timetable']['start_time']);
+            final startTime =
+                DateTime.parse(response['timetable']['start_time']);
             final endTime = DateTime.parse(response['timetable']['end_time']);
 
             // Format times for display (convert UTC to local)
@@ -165,6 +177,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: const Text('Mark Attendance'),
         actions: [
           IconButton(
@@ -237,7 +250,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             margin: const EdgeInsets.only(bottom: 12),
                             child: ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: Theme.of(context).colorScheme.primary,
+                                backgroundColor:
+                                    Theme.of(context).colorScheme.primary,
                                 child: Text(
                                   student.fullName[0].toUpperCase(),
                                   style: const TextStyle(color: Colors.white),
@@ -248,8 +262,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(student.email),
-                                  Text('ID: ${student.studentId}',
-                                    style: Theme.of(context).textTheme.bodySmall,
+                                  Text(
+                                    'ID: ${student.studentId}',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
                                   ),
                                 ],
                               ),
@@ -268,7 +284,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {
-          Navigator.pushNamed(context, '/register').then((_) => _loadStudents());
+          Navigator.pushNamed(context, '/register')
+              .then((_) => _loadStudents());
         },
         child: const Icon(Icons.person_add),
       ),
@@ -280,4 +297,4 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     _searchController.dispose();
     super.dispose();
   }
-} 
+}

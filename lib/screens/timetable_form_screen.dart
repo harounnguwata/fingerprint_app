@@ -14,6 +14,7 @@ class TimetableFormScreen extends StatefulWidget {
 class _TimetableFormScreenState extends State<TimetableFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _subjectController = TextEditingController();
+  final _subjectCodeController = TextEditingController();
   final _roomController = TextEditingController();
   final _toleranceController = TextEditingController();
   TimeOfDay _startTime = TimeOfDay.now();
@@ -88,6 +89,7 @@ class _TimetableFormScreenState extends State<TimetableFormScreen> {
     try {
       final timetableData = {
         'subject': _subjectController.text,
+         'subject_code': _subjectCodeController.text,
         'day_of_week': _selectedDay,
         'start_time': _formatTimeOfDay(_startTime),
         'end_time': _formatTimeOfDay(_endTime),
@@ -152,6 +154,12 @@ class _TimetableFormScreenState extends State<TimetableFormScreen> {
                 },
               ),
               const SizedBox(height: 16),
+              TextFormField(
+                controller: _subjectCodeController,
+                decoration: const InputDecoration(
+                  labelText: 'Subject Code',
+                  border: OutlineInputBorder(),
+                )),
               DropdownButtonFormField<int>(
                 value: _selectedDay,
                 decoration: const InputDecoration(

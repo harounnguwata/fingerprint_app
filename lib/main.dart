@@ -4,6 +4,8 @@ import 'screens/staff_login_screen.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/registration_screen.dart';
 import 'theme/app_theme.dart';
+import 'screens/login_screen.dart';
+import 'screens/student_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,11 +22,13 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: dotenv.env['APP_NAME'] ?? 'Fingerprint Attendance',
       theme: AppTheme.lightTheme,
-      initialRoute: '/staff/login',
+      initialRoute: '/login',
       routes: {
-        '/': (context) => const AttendanceScreen(),
+        // '/': (context) => const AttendanceScreen(),
         '/register': (context) => const RegistrationScreen(),
         '/staff/login': (context) => const StaffLoginScreen(),
+        '/login': (context) => const LoginScreen(),
+        '/student': (context) => const StudentScreen(),
       },
     );
   }
