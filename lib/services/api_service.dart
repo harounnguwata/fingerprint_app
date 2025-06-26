@@ -411,4 +411,44 @@ class ApiService {
       throw Exception('Failed to fetch student stats');
     }
   }
+
+  // Get classes for a staff member
+  static Future<Map<String, dynamic>> getStaffClasses(String staffId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/instructors/$staffId/classes'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to fetch staff classes');
+    }
+  }
+
+  // Get students for a staff member
+  static Future<Map<String, dynamic>> getStaffStudents(String staffId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/instructors/$staffId/students'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to fetch staff students');
+    }
+  }
+
+  // Get attendance report for a staff member
+  static Future<Map<String, dynamic>> getStaffAttendanceReport(
+      String staffId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/instructors/$staffId/attendance-report'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to fetch staff attendance report');
+    }
+  }
 }
