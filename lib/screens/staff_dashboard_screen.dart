@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:cross_file/cross_file.dart';
+import 'package:provider/provider.dart';
 import 'dart:io';
-import 'dart:convert';
 import '../models/staff.dart';
 import '../services/api_service.dart';
+import '../providers/theme_provider.dart';
+import '../providers/language_provider.dart';
+import 'password_reset_screen.dart';
+import 'scanner_screen.dart';
+import '../widgets/scanner_widget.dart';
 
 class StaffDashboardScreen extends StatefulWidget {
   final Staff staff;
@@ -33,10 +37,10 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
     try {
       final staffId = widget.staff.id;
       final classesResp = await ApiService.getStaffClasses(staffId);
@@ -386,9 +390,9 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
         children: filters.map((f) {
           final isSelected = _statusFilter == f;
           Color color;
-          if (f == 'Good')
+          if (f == 'Good') {
             color = Colors.green;
-          else if (f == 'Warning')
+          } else if (f == 'Warning')
             color = Colors.orange;
           else if (f == 'Poor')
             color = Colors.red;
@@ -448,9 +452,9 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
             ? 'Warning'
             : 'Poor';
     Color statusColor;
-    if (status == 'Good')
+    if (status == 'Good') {
       statusColor = Colors.green;
-    else if (status == 'Warning')
+    } else if (status == 'Warning')
       statusColor = Colors.orange;
     else
       statusColor = Colors.red;
@@ -477,7 +481,7 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Column(
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(student['full_name'] ?? '',
@@ -517,15 +521,15 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                 ],
               ),
             ),
-            IconButton(
+                              IconButton(
               icon: const Icon(Icons.picture_as_pdf, color: Colors.blueAccent),
               tooltip: 'Generate Report',
               onPressed: () => _generateStudentReport(student, report),
             ),
           ],
-        ),
-      ),
-    );
+                                      ),
+                                    ),
+                                  );
   }
 
   @override
@@ -554,6 +558,64 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
               decoration: BoxDecoration(color: Colors.blue[800]),
             ),
             ListTile(
+              leading: const Icon(Icons.qr_code_scanner),
+              title: const Text('Attendance Scanner'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const ScannerScreen()),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.lock_reset),
+              title: const Text('Reset Password'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const PasswordResetScreen()),
+                );
+              },
+            ),
+            Consumer<ThemeProvider>(
+              builder: (context, themeProvider, child) {
+                return ListTile(
+                  leading: Icon(themeProvider.isDarkMode ? Icons.light_mode : Icons.dark_mode),
+                  title: const Text('Theme'),
+                  trailing: Switch(
+                    value: themeProvider.isDarkMode,
+                    onChanged: (value) => themeProvider.toggleTheme(),
+                  ),
+                );
+              },
+            ),
+            Consumer<LanguageProvider>(
+              builder: (context, languageProvider, child) {
+                return ListTile(
+                  leading: const Icon(Icons.language),
+                  title: const Text('Language'),
+                  trailing: DropdownButton<Locale>(
+                    value: languageProvider.getValidLocale(),
+                    onChanged: (Locale? newLocale) {
+                      if (newLocale != null) {
+                        languageProvider.setLanguage(newLocale);
+                      }
+                    },
+                    items: languageProvider.supportedLocales.map((Locale locale) {
+                      return DropdownMenuItem<Locale>(
+                        value: locale,
+                        child: Text(languageProvider.getLanguageName(locale)),
+                      );
+                    }).toList(),
+                    underline: const SizedBox(),
+                  ),
+                );
+              },
+            ),
+            const Divider(),
+            ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Logout'),
               onTap: _logout,
@@ -580,6 +642,7 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                     child: ListView(
                       children: [
                         _buildStaffInfo(),
+                        const ScannerWidget(),
                         if (_classes.isNotEmpty) _buildClassSelector(),
                         _buildFilterBar(),
                         _buildSearchBar(),
@@ -597,4 +660,4 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
       ),
     );
   }
-}
+} 

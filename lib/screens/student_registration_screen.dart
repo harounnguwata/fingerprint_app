@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
-import '../models/student.dart';
 import 'fingerprint_registration_screen.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 

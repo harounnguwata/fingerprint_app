@@ -1,30 +1,90 @@
 import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/student.dart';
 import '../models/attendance.dart';
 import '../models/staff.dart';
 import '../models/timetable.dart';
 
 class ApiService {
-  static String get baseUrl =>
-      dotenv.env['API_BASE_URL'] ?? 'http://10.0.2.2:8000/api';
+  static const _storage = FlutterSecureStorage();
+  
+  static String get baseUrl {
+    // Try to get from environment first
+    final envUrl = dotenv.env['API_BASE_URL'];
+    if (envUrl != null && envUrl.isNotEmpty) {
+      return envUrl;
+    }
+    
+    // Use ngrok URL for public access
+    return 'https://unmediative-ken-louvred.ngrok-free.dev/api';
+  }
+   
 
   static String? _authToken;
 
   static void setAuthToken(String token) {
     _authToken = token;
+    // Persist token to secure storage
+    _storage.write(key: 'auth_token', value: token);
+    print('Debug - Auth token set and saved to storage');
+  }
+
+  // Load token from secure storage
+  static Future<void> loadAuthToken() async {
+    _authToken = await _storage.read(key: 'auth_token');
+    print('Debug - Loaded auth token: ${_authToken != null ? "Token exists" : "No token found"}');
+    if (_authToken != null) {
+      print('Debug - Token preview: ${_authToken!.substring(0, _authToken!.length > 20 ? 20 : _authToken!.length)}...');
+    }
+  }
+
+  // Clear token from memory and storage
+  static Future<void> clearAuthToken() async {
+    _authToken = null;
+    await _storage.delete(key: 'auth_token');
   }
 
   static Map<String, String> get _headers {
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'ngrok-skip-browser-warning': 'true', // Required for ngrok
     };
     if (_authToken != null) {
       headers['Authorization'] = 'Bearer $_authToken';
+      print('Debug - Using auth token in headers');
+    } else {
+      print('Debug - No auth token available for headers');
     }
     return headers;
+  }
+
+  // Login user (generic for both staff and students)
+  static Future<Map<String, dynamic>> auth(
+      String email, String password) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/auth/login'),
+        headers: _headers,
+        body: jsonEncode({
+          'email': email,
+          'password': password,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final responseData = jsonDecode(response.body);
+        setAuthToken(responseData['token']);
+        return responseData;
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Login failed');
+      }
+    } catch (e) {
+      rethrow;
+    }
   }
 
   // Register a new student
@@ -94,25 +154,6 @@ class ApiService {
     }
   }
 
-  // Store fingerprint
-  static Future<String> storeFingerprint(
-      String studentId, String fingerprintData) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/fingerprints'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'student_id': studentId,
-        'fingerprint_data': fingerprintData,
-      }),
-    );
-
-    if (response.statusCode == 201) {
-      final data = jsonDecode(response.body);
-      return data['fingerprint']['id'];
-    } else {
-      throw Exception('Failed to store fingerprint: ${response.body}');
-    }
-  }
 
   // Get student's fingerprint data
   static Future<Map<String, dynamic>?> getStudentFingerprint(
@@ -229,9 +270,39 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      _authToken = null;
+      await clearAuthToken();
     } else {
       throw Exception('Logout failed');
+    }
+  }
+
+  // Generic logout (for both staff and students)
+  static Future<void> logout() async {
+    await clearAuthToken();
+  }
+
+  // Check if user is authenticated
+  static bool isAuthenticated() {
+    return _authToken != null;
+  }
+
+  // Get current auth token (for debugging)
+  static String? getCurrentToken() {
+    return _authToken;
+  }
+
+  // Test if current token is valid
+  static Future<bool> isTokenValid() async {
+    if (_authToken == null) return false;
+    
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/timetables/week'),
+        headers: _headers,
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
     }
   }
 
@@ -310,12 +381,12 @@ class ApiService {
 
   // Generic login for both staff and students
   static Future<Map<String, dynamic>> login(
-      String email, String password) async {
+      String identifier, String password) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/login'),
       headers: _headers,
       body: jsonEncode({
-        'email': email,
+        'email': identifier, // Use email field name
         'password': password,
       }),
     );
@@ -344,18 +415,28 @@ class ApiService {
   }
 
   // Sign attendance for student
-  static Future<void> signAttendance(
-      String timetableId, String studentId) async {
+  static Future<Map<String, dynamic>> signAttendance(
+      String? timetableId, String timezone) async {
+    print('Debug - Signing attendance with timetableId: $timetableId, timezone: $timezone');
+    print('Debug - Auth token available: ${_authToken != null}');
+    
     final response = await http.post(
       Uri.parse('$baseUrl/attendance/sign'),
       headers: _headers,
       body: jsonEncode({
-        'timetable_id': timetableId,
-        'student_id': studentId,
+        'timezone': timezone,
+        if (timetableId != null) 'timetable_id': timetableId,
       }),
     );
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception('Failed to sign attendance: ${response.body}');
+    
+    print('Debug - Attendance sign response status: ${response.statusCode}');
+    print('Debug - Attendance sign response body: ${response.body}');
+    
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return jsonDecode(response.body);
+    } else {
+      final errorData = jsonDecode(response.body);
+      throw Exception(errorData['message'] ?? 'Failed to sign attendance');
     }
   }
 
@@ -449,6 +530,234 @@ class ApiService {
       return jsonDecode(response.body);
     } else {
       throw Exception('Failed to fetch staff attendance report');
+    }
+  }
+
+  // Get timetables by day of week (0-6, where 0 is Sunday)
+  static Future<List<Timetable>> getTimetablesByDay(int dayOfWeek) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/timetables/week'),
+        headers: _headers,
+      );
+
+      print('Timetables by Day Response Status: ${response.statusCode}');
+      print('Timetables by Day Response Body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        List<dynamic> jsonList = jsonDecode(response.body);
+        // Filter timetables by the requested day of week
+        final filteredTimetables = jsonList
+            .where((timetableJson) => timetableJson['day_of_week'] == dayOfWeek)
+            .map((timetableJson) => Timetable.fromJson(timetableJson))
+            .toList();
+        return filteredTimetables;
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ??
+            errorData['error'] ??
+            'Failed to load timetables for day');
+      }
+    } catch (e) {
+      print('Error fetching timetables by day: $e');
+      throw Exception('Failed to load timetables for day: ${e.toString()}');
+    }
+  }
+
+  // Get timetables for multiple days
+  static Future<Map<int, List<Timetable>>> getTimetablesByDays(List<int> daysOfWeek) async {
+    final Map<int, List<Timetable>> result = {};
+    
+    for (final day in daysOfWeek) {
+      try {
+        final timetables = await getTimetablesByDay(day);
+        result[day] = timetables;
+      } catch (e) {
+        print('Error fetching timetables for day $day: $e');
+        result[day] = [];
+      }
+    }
+    
+    return result;
+  }
+
+  // Get this week's timetables (all days)
+  static Future<Map<int, List<Timetable>>> getThisWeekTimetables() async {
+    return await getTimetablesByDays([0, 1, 2, 3, 4, 5, 6]);
+  }
+
+  // Scanner API Methods
+
+  // Get current scanner statistics
+  static Future<Map<String, dynamic>> getScannerStats() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/scanner/stats'),
+        headers: _headers,
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to fetch scanner stats');
+      }
+    } catch (e) {
+      throw Exception('Failed to fetch scanner stats: ${e.toString()}');
+    }
+  }
+
+  // Get attendance records for current class
+  static Future<List<dynamic>> getCurrentClassAttendance(String classId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/scanner/attendance/$classId'),
+        headers: _headers,
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to fetch class attendance');
+      }
+    } catch (e) {
+      throw Exception('Failed to fetch class attendance: ${e.toString()}');
+    }
+  }
+
+  // Mark attendance using fingerprint
+  static Future<Map<String, dynamic>> markAttendanceWithFingerprint(
+      String fingerprintData, String timetableId, String timezone) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/attendance/sign'),
+        headers: _headers,
+        body: jsonEncode({
+          'timezone': timezone,
+          'timetable_id': timetableId,
+          'fingerprint_data': fingerprintData,
+        }),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return jsonDecode(response.body);
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to mark attendance');
+      }
+    } catch (e) {
+      throw Exception('Failed to mark attendance: ${e.toString()}');
+    }
+  }
+
+  // Get last scan details
+  static Future<Map<String, dynamic>> getLastScan() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/scanner/last-scan'),
+        headers: _headers,
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else if (response.statusCode == 404) {
+        return {'message': 'No scans found'};
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to fetch last scan');
+      }
+    } catch (e) {
+      throw Exception('Failed to fetch last scan: ${e.toString()}');
+    }
+  }
+
+  // Fingerprint Management API Methods
+
+  // Store fingerprint for a student
+  static Future<Map<String, dynamic>> storeFingerprint(
+      String studentId, String fingerprintData) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/fingerprints'),
+        headers: _headers,
+        body: jsonEncode({
+          'student_id': studentId,
+          'fingerprint_data': fingerprintData,
+        }),
+      );
+
+      if (response.statusCode == 201) {
+        return jsonDecode(response.body);
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to store fingerprint');
+      }
+    } catch (e) {
+      throw Exception('Failed to store fingerprint: ${e.toString()}');
+    }
+  }
+
+  // Get fingerprints for a student
+  static Future<Map<String, dynamic>> getStudentFingerprints(String studentId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/fingerprints/student/$studentId'),
+        headers: _headers,
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else if (response.statusCode == 404) {
+        return {'message': 'Student not found', 'fingerprints': []};
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to fetch fingerprints');
+      }
+    } catch (e) {
+      throw Exception('Failed to fetch fingerprints: ${e.toString()}');
+    }
+  }
+
+  // Delete a fingerprint
+  static Future<void> deleteFingerprint(String fingerprintId) async {
+    try {
+      final response = await http.delete(
+        Uri.parse('$baseUrl/fingerprints/$fingerprintId'),
+        headers: _headers,
+      );
+
+      if (response.statusCode != 200) {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Failed to delete fingerprint');
+      }
+    } catch (e) {
+      throw Exception('Failed to delete fingerprint: ${e.toString()}');
+    }
+  }
+
+  // Enhanced fingerprint authentication for attendance
+  static Future<Map<String, dynamic>> authenticateWithFingerprint(
+      String fingerprintData) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/fingerprints/authenticate'),
+        headers: _headers,
+        body: jsonEncode({
+          'fingerprint_data': fingerprintData,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else if (response.statusCode == 404) {
+        throw Exception('Fingerprint not recognized');
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Authentication failed');
+      }
+    } catch (e) {
+      throw Exception('Fingerprint authentication failed: ${e.toString()}');
     }
   }
 }

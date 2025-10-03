@@ -3,6 +3,7 @@ import '../services/api_service.dart';
 import 'staff_dashboard_screen.dart';
 import '../models/staff.dart';
 // import 'student_screen.dart'; // To be created
+import 'dart:math';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -32,7 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
     try {
-      final response = await ApiService.login(
+      final response = await ApiService.auth(
         _emailController.text.trim(),
         _passwordController.text.trim(),
       );
@@ -68,6 +69,67 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _createDemoStudent() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final rand = Random().nextInt(9999).toString().padLeft(4, '0');
+      final name = 'student$rand';
+      final fullName = 'Demo Student $rand';
+      final email = 'student$rand@example.com';
+      final password = 'Passw0rd!$rand';
+      final studentId = 'S$now';
+
+      await ApiService.registerStudent(
+          name, email, studentId, fullName, password);
+
+      if (!mounted) return;
+
+      _emailController.text = email;
+      _passwordController.text = password;
+
+      await showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Demo Student Created'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Use these credentials to log in:'),
+              const SizedBox(height: 8),
+              Text('Email: $email'),
+              Text('Password: $password'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            )
+          ],
+        ),
+      );
+
+      await _login();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString();
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -84,9 +146,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Email',
                   border: OutlineInputBorder(),
+                  hintText: 'Enter your email address',
                 ),
-                validator: (value) =>
-                    value == null || value.isEmpty ? 'Enter email' : null,
+                keyboardType: TextInputType.emailAddress,
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Enter email address';
+                  }
+                  if (!value.contains('@')) {
+                    return 'Enter a valid email address';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -108,6 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ? const CircularProgressIndicator()
                     : const Text('Login'),
               ),
+              // const SizedBox(height: 12),
+              // TextButton(
+              //   onPressed: _isLoading ? null : _createDemoStudent,
+              //   child: const Text('Create demo student'),
+              // ),
             ],
           ),
         ),
